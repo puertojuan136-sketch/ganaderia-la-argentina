@@ -328,7 +328,7 @@ const F = { ...leerLocal('filtroInv', { finca: '', cat: '', sexo: '', estado: 'a
 function vInventario() {
   setTitulo('Inventario');
   vista.innerHTML = `
-    <div class="buscador"><input type="search" id="q" placeholder="🔎 Buscar por número o nombre" value="${h(F.q)}" autocomplete="off"></div>
+    <div class="buscador"><input type="search" id="q" placeholder="🔎 Buscar por consecutivo, vientre (ej. v23) o nombre" value="${h(F.q)}" autocomplete="off"></div>
     <div class="chips" id="ch-finca">${chip('', 'Todas las fincas', F.finca)}${S.config.fincas.map(f => chip(f.id, f.nombre, F.finca)).join('')}</div>
     <div class="filtros">
       <select id="f-cat" aria-label="Categoría"><option value="">Todas las categorías</option>${L.CATEGORIAS.map(c => opt(c, c, F.cat)).join('')}</select>
@@ -347,7 +347,7 @@ function vInventario() {
       (!F.finca || L.fincaDe(a) === F.finca) &&
       (!F.cat || L.categoria(a) === F.cat) &&
       (!F.sexo || a.sexo === F.sexo) &&
-      (!q || (a.numero || '').toLowerCase().includes(q) || (a.nombre || '').toLowerCase().includes(q)),
+      L.coincide(a, q),
     ).sort(L.porNumero);
     $('#resumen-inv').textContent = `${res.length} animal${res.length === 1 ? '' : 'es'}`;
     if (!res.length) { $('#lista-inv').innerHTML = '<p class="vacio">No hay animales con estos filtros.</p>'; return; }
@@ -391,7 +391,8 @@ function vInventario() {
 
 const ORDEN = { k: 'numero', dir: 1 };
 const COLUMNAS = [
-  { k: 'numero', t: 'Número', v: a => a.numero || '', html: a => `<span class="celda-animal">${mini(a)}<b>${h(a.numero ? '#' + a.numero : 'Sin número')}</b></span>` },
+  { k: 'numero', t: 'Consecutivo', v: a => a.numero || '', html: a => `<span class="celda-animal">${mini(a)}<b>${h(a.numero ? '#' + a.numero : 'Sin número')}</b></span>` },
+  { k: 'chapeta', t: 'Vientre', v: a => L.chapeta(a), html: a => (L.chapeta(a) ? `<span class="chapeta">${h(L.chapeta(a))}</span>` : '') },
   { k: 'nombre', t: 'Nombre', v: a => a.nombre || '' },
   { k: 'sexo', t: 'Sexo', v: a => (a.sexo === 'H' ? 'Hembra' : 'Macho') },
   { k: 'cat', t: 'Categoría', v: a => L.categoria(a) },
@@ -424,7 +425,7 @@ function vFicha(id) {
     <section class="ficha-top">
       <button class="foto-principal" id="btn-foto" aria-label="Foto">${imgSegura(a.miniatura) ? `<img id="img-principal" src="${imgSegura(a.miniatura)}" alt="Foto de ${h(L.etiqueta(a))}">` : '<span>📷<br>Agregar foto</span>'}</button>
       <div class="ficha-id">
-        <h2>${a.numero ? '#' + h(a.numero) : 'Sin número'}</h2>
+        <h2>${a.numero ? '#' + h(a.numero) : 'Sin número'}${L.chapeta(a) ? ` <span class="chapeta grande" title="Número de vientre (arete amarillo)">${h(L.chapeta(a))}</span>` : ''}</h2>
         ${a.nombre ? `<p class="nombre">${h(a.nombre)}</p>` : ''}
         <div class="chips-est">
           <span class="chip-e">${a.sexo === 'H' ? '♀' : '♂'} ${cat}</span>
@@ -443,6 +444,8 @@ function vFicha(id) {
     <div class="ficha-cols"><div>
     ${alertas.length ? `<div class="card alertas">${alertas.map(({ g, it }) => `<a href="#/pendientes/${g.id}" class="alerta ${g.nivel}">${g.ico} <b>${h(g.titulo)}</b> · ${h(it.detalle)}</a>`).join('')}</div>` : ''}
     <div class="card"><h3>Datos</h3><dl class="datos">
+      ${dato('Consecutivo', a.numero ? '#' + a.numero : 'Sin asignar')}
+      ${a.sexo === 'H' ? dato('Número de vientre', L.chapeta(a) || 'Sin chapeta') : ''}
       ${dato('Sexo', a.sexo === 'H' ? 'Hembra' : 'Macho')}
       ${dato('Nacimiento', a.fechaNac ? `${fmt(a.fechaNac)} (${L.textoEdad(a)})` : 'Desconocido')}
       ${dato('Raza', a.raza)}${dato('Color', a.color)}${dato('Hierro', a.hierro)}
@@ -527,7 +530,7 @@ function resumenEvento(e) {
     case 'tratamiento': return unir([d.diagnostico, d.producto, d.dosis]);
     case 'pesaje': return d.peso ? `${nf.format(d.peso)} kg` : '';
     case 'destete': return d.peso ? `Peso: ${nf.format(d.peso)} kg` : '';
-    case 'marcacion': return d.numero ? `Número ${h(d.numero)}` : '';
+    case 'marcacion': return d.chapeta ? `Chapeta de vientre ${h(d.chapeta)}` : d.numero ? `Consecutivo #${h(d.numero)}` : '';
     case 'servicio': return unir([METODOS[d.metodo], L.refPadre(d.padreTipo, d.padreId)?.nombre, d.protocolo, d.inseminador]);
     case 'palpacion': return d.resultado === 'prenada'
       ? unir([`Preñada${Number(d.meses) ? ` · ${d.meses} meses` : ''}`, L.refPadre(d.padreTipo, d.padreId)?.nombre && 'Padre: ' + L.refPadre(d.padreTipo, d.padreId).nombre, d.veterinario])
@@ -647,8 +650,12 @@ function formAnimal(a = null, preset = {}) {
     titulo: a ? `Editar ${L.etiqueta(a)}` : 'Nuevo animal',
     boton: a ? 'Guardar cambios' : 'Agregar animal',
     cuerpo: `
-      <div class="fila2">${campo('Número / chapeta', `<input name="numero" value="${h(v.numero)}" autocomplete="off">`)}${campo('Nombre', `<input name="nombre" value="${h(v.nombre)}" autocomplete="off">`)}</div>
       ${campo('Sexo *', `<div class="seg">${radio('sexo', 'H', '♀ Hembra', v.sexo, 'required')}${radio('sexo', 'M', '♂ Macho', v.sexo)}</div>`)}
+      <div class="fila2">
+        ${campo('Número consecutivo', `<input name="numero" value="${h(a ? v.numero : (v.numero ?? L.siguienteConsecutivo()))}" autocomplete="off" inputmode="numeric">`, a ? 'Número histórico del animal.' : `Siguiente disponible: ${L.siguienteConsecutivo()}. Déjelo vacío si aún no está marcado.`)}
+        <div class="solo-h">${campo('Número de vientre (chapeta)', `<input name="chapeta" value="${h(v.chapeta)}" autocomplete="off" inputmode="numeric">`, 'Arete amarillo. Solo para vacas y novillas de vientre.')}</div>
+      </div>
+      ${campo('Nombre', `<input name="nombre" value="${h(v.nombre)}" autocomplete="off">`)}
       <div class="fila2">${campo('Fecha de nacimiento', `<input type="date" name="fechaNac" value="${h(v.fechaNac)}" max="${hoy()}">`)}${campo('Peso al nacer (kg)', `<input type="number" name="pesoNac" value="${h(v.pesoNac)}" min="0" step="0.1" inputmode="decimal">`)}</div>
       <div class="fila2">${campo('Raza', `<input name="raza" list="dl-raza" value="${h(v.raza)}">${datalist('dl-raza', razas)}`)}${campo('Color', `<input name="color" list="dl-color" value="${h(v.color)}">${datalist('dl-color', colores)}`)}</div>
       <div class="fila2">${campo('Hierro', `<input name="hierro" value="${h(v.hierro)}">`)}${campo(conTraslados ? 'Finca de llegada' : 'Finca', selFinca('fincaId', v.fincaId), conTraslados ? 'La finca actual cambia con "Mover".' : '')}</div>
@@ -662,7 +669,7 @@ function formAnimal(a = null, preset = {}) {
     alAbrir: f => {
       const upd = () => {
         const s = $('[name=sexo]:checked', f)?.value;
-        $('.solo-h', f).hidden = s !== 'H';
+        $$('.solo-h', f).forEach(el => (el.hidden = s !== 'H'));
         $('.solo-m', f).hidden = s !== 'M';
       };
       $$('[name=sexo]', f).forEach(r => (r.onchange = upd));
@@ -670,13 +677,10 @@ function formAnimal(a = null, preset = {}) {
     },
     alGuardar: async f => {
       const o = leer(f);
-      if (o.numero) {
-        const dup = L.lista().find(x => x.id !== a?.id && x.numero === o.numero && L.activo(x));
-        if (dup && !confirm(`Ya existe un animal activo con el número ${o.numero} (${L.etiqueta(dup)}). ¿Guardar de todas formas?`)) return false;
-      }
+      if (!confirmarNumeros(o.numero, o.sexo === 'H' ? o.chapeta : '', a?.id)) return false;
       const datos = {
         ...(a || {}),
-        numero: o.numero, nombre: o.nombre, sexo: o.sexo, fechaNac: o.fechaNac, pesoNac: num(o.pesoNac),
+        numero: o.numero, chapeta: o.sexo === 'H' ? o.chapeta : '', nombre: o.nombre, sexo: o.sexo, fechaNac: o.fechaNac, pesoNac: num(o.pesoNac),
         raza: o.raza, color: o.color, hierro: o.hierro, fincaId: o.fincaId, madreId: o.madreId || null,
         ...partirRef(o.padre), origen: o.origen,
         partosPrevios: o.sexo === 'H' ? num(o.partosPrevios) : '',
@@ -691,6 +695,15 @@ function formAnimal(a = null, preset = {}) {
       return false;
     },
   });
+}
+
+/** Avisa si el consecutivo ya se usó (en toda la historia) o si la chapeta la tiene otra hembra activa. */
+function confirmarNumeros(numero, chap, excluirId) {
+  const dn = L.numeroRepetido(numero, excluirId);
+  if (dn && !confirm(`El consecutivo #${numero} ya lo tiene ${L.etiqueta(dn)}${L.activo(dn) ? '' : ` (${L.ESTADOS[L.estadoDe(dn)].toLowerCase()})`}. Los consecutivos no se deben repetir. ¿Guardar de todas formas?`)) return false;
+  const dc = L.chapetaRepetida(chap, excluirId);
+  if (dc && !confirm(`La chapeta de vientre ${chap} ya la tiene ${L.etiqueta(dc)}. ¿Guardar de todas formas?`)) return false;
+  return true;
 }
 
 /* =================== EVENTOS =================== */
@@ -718,7 +731,15 @@ function camposEvento(tipo, a, d = {}, jornada = false) {
     case 'destete':
       return jornada ? '' : campo('Peso al destete (kg)', `<input type="number" name="peso" min="1" step="0.1" inputmode="decimal" value="${h(d.peso)}">`);
     case 'marcacion':
-      return jornada ? '' : campo('Número asignado *', `<input name="numero" required value="${h(d.numero ?? a?.numero ?? '')}" autocomplete="off">`);
+    {
+      const cm = d.campo || (d.chapeta ? 'chapeta' : 'numero');
+      const puedeChapeta = !a || a.sexo === 'H';
+      const sel = campo('Número que se asigna', `<select name="campo">${opt('numero', 'Número consecutivo', cm)}${puedeChapeta ? opt('chapeta', 'Número de vientre (chapeta amarilla)', cm) : ''}</select>`);
+      if (jornada) return sel;
+      const actual = cm === 'chapeta' ? (d.chapeta ?? L.chapeta(a)) : (d.numero ?? a?.numero);
+      return sel + campo('Número *', `<input name="valor" required value="${h(actual || (cm === 'numero' ? L.siguienteConsecutivo() : ''))}" autocomplete="off" inputmode="numeric">`,
+        cm === 'numero' ? `Siguiente consecutivo disponible: ${L.siguienteConsecutivo()}` : '');
+    }
     case 'servicio': {
       const pv = unirRef(d.padreTipo, d.padreId) || d.padre || (a ? padrePorDefecto(a) : '');
       return `${campo('Método', `<select name="metodo">${Object.entries(METODOS).map(([k, t]) => opt(k, t, d.metodo || (jornada ? 'iatf' : 'monta'))).join('')}</select>`)}
@@ -761,6 +782,15 @@ function conectarEvento(f, tipo) {
     $$('[name=resultado]', f).forEach(r => (r.onchange = upd));
     upd();
   }
+  if (tipo === 'marcacion' && $('[name=valor]', f)) {
+    const a = S.animales.get(f.dataset.animal);
+    $('[name=campo]', f).onchange = e => {
+      const v = $('[name=valor]', f);
+      v.value = e.target.value === 'chapeta' ? L.chapeta(a) : (a?.numero || L.siguienteConsecutivo());
+      const ayuda = v.parentElement.querySelector('small');
+      if (ayuda) ayuda.textContent = e.target.value === 'numero' ? `Siguiente consecutivo disponible: ${L.siguienteConsecutivo()}` : 'Número del arete amarillo.';
+    };
+  }
   if (tipo === 'venta') {
     const p = $('[name=peso]', f), k = $('[name=precioKg]', f), t = $('[name=total]', f);
     const calc = () => { if (p.value && k.value) t.value = Math.round(Number(p.value) * Number(k.value)); };
@@ -773,7 +803,7 @@ function leerDatos(tipo, o, a) {
     case 'vacuna': case 'purga': case 'vitamina': return { producto: o.producto, dosis: o.dosis, lote: o.lote };
     case 'tratamiento': return { diagnostico: o.diagnostico, producto: o.producto, dosis: o.dosis };
     case 'pesaje': case 'destete': return { peso: num(o.peso) };
-    case 'marcacion': return { numero: o.numero };
+    case 'marcacion': return o.campo === 'chapeta' ? { campo: 'chapeta', chapeta: o.valor } : { campo: 'numero', numero: o.valor };
     case 'servicio': return { metodo: o.metodo, ...partirRef(o.padre), protocolo: o.metodo === 'monta' ? '' : o.protocolo, inseminador: o.metodo === 'monta' ? '' : o.inseminador };
     case 'palpacion': {
       const pren = o.resultado === 'prenada';
@@ -787,10 +817,11 @@ function leerDatos(tipo, o, a) {
 }
 
 async function efectos(e) {
-  if (e.tipo === 'marcacion' && e.datos.numero) {
-    const a = S.animales.get(e.animalId);
-    if (a && a.numero !== e.datos.numero) { a.numero = e.datos.numero; await guardarAnimal(a); }
-  }
+  if (e.tipo !== 'marcacion') return;
+  const a = S.animales.get(e.animalId);
+  if (!a) return;
+  if (e.datos.chapeta && a.sexo === 'H' && a.chapeta !== e.datos.chapeta) { a.chapeta = e.datos.chapeta; await guardarAnimal(a); }
+  else if (e.datos.numero && a.numero !== e.datos.numero) { a.numero = e.datos.numero; await guardarAnimal(a); }
 }
 
 function formEvento(a, tipo = null, ev = null) {
@@ -810,7 +841,7 @@ function formEvento(a, tipo = null, ev = null) {
       ${campo('Fecha *', `<input type="date" name="fecha" required value="${h(ev?.fecha || hoy())}">`)}
       ${camposEvento(tipo, a, d)}
       ${campo('Notas', `<textarea name="notas" rows="2">${h(ev?.notas)}</textarea>`)}`,
-    alAbrir: f => conectarEvento(f, tipo),
+    alAbrir: f => { f.dataset.animal = a.id; conectarEvento(f, tipo); },
     alGuardar: async f => {
       const o = leer(f);
       const datos = leerDatos(tipo, o, a);
@@ -820,6 +851,7 @@ function formEvento(a, tipo = null, ev = null) {
       if (tipo === 'muerte' || tipo === 'venta') {
         if (!ev && !confirm(`${L.etiqueta(a)} quedará como ${tipo === 'muerte' ? 'muerto' : 'vendido'} y saldrá del inventario activo. ¿Continuar?`)) return false;
       }
+      if (tipo === 'marcacion' && !confirmarNumeros(datos.numero, datos.chapeta, a.id)) return false;
       const nuevo = { ...(ev || {}), animalId: a.id, tipo, fecha: o.fecha, datos, notas: o.notas };
       await guardarEvento(nuevo);
       await efectos(nuevo);
@@ -841,14 +873,18 @@ function formParto(madre) {
       ${r?.fpp ? `<p class="sub">Fecha probable era ${fmt(r.fpp)}.</p>` : ''}
       ${campo('Fecha del parto *', `<input type="date" name="fecha" required value="${hoy()}" max="${hoy()}">`)}
       ${campo('Sexo de la cría *', `<div class="seg">${radio('sexo', 'H', '♀ Hembra', '', 'required')}${radio('sexo', 'M', '♂ Macho', '')}</div>`)}
-      <div class="fila2">${campo('Peso al nacer (kg)', '<input type="number" name="peso" min="0" step="0.1" inputmode="decimal">')}${campo('Número (si ya tiene)', '<input name="numero" autocomplete="off">')}</div>
+      <div class="fila2">${campo('Peso al nacer (kg)', '<input type="number" name="peso" min="0" step="0.1" inputmode="decimal">')}${campo('Número consecutivo', '<input name="numero" autocomplete="off" inputmode="numeric">', `Si ya lo tiene. Siguiente: <button type="button" class="enlace" id="usar-consec">${L.siguienteConsecutivo()}</button>`)}</div>
       ${campo('Padre', selPadre('padre', pv), 'Se llenó con el servicio o la palpación registrada. Cámbielo si no es correcto.')}
       <div class="fila2">${campo('Dificultad', `<select name="dificultad">${['Normal', 'Asistido', 'Cesárea'].map(x => opt(x, x)).join('')}</select>`)}${campo('Color', `<input name="color" list="dl-color2">${datalist('dl-color2', valoresUsados('color', []))}`)}</div>
       <label class="check"><input type="checkbox" name="muerta"> La cría nació muerta</label>
       ${campo('Notas', '<textarea name="notas" rows="2"></textarea>')}
       ${campo('Foto de la cría', '<input type="file" name="foto" accept="image/*">')}`,
+    alAbrir: f => {
+      $('#usar-consec', f).onclick = e => { e.preventDefault(); $('[name=numero]', f).value = L.siguienteConsecutivo(); };
+    },
     alGuardar: async f => {
       const o = leer(f);
+      if (!confirmarNumeros(o.numero, '', null)) return false;
       const cria = await guardarAnimal({
         numero: o.numero, nombre: '', sexo: o.sexo, fechaNac: o.fecha, pesoNac: num(o.peso),
         madreId: madre.id, ...partirRef(o.padre), fincaId: L.fincaDe(madre), origen: 'nacido',
@@ -881,8 +917,11 @@ function aplicaJornada(a) {
   const cat = L.categoria(a);
   if (J.tipo === 'palpacion' || J.tipo === 'servicio') return ['Vaca', 'Novilla de vientre', 'Novilla de levante'].includes(cat);
   if (J.tipo === 'destete') return !L.ultimo(a.id, 'destete') && ['Ternera', 'Ternero'].includes(cat);
+  if (J.tipo === 'marcacion' && campoMarca() === 'chapeta') return a.sexo === 'H';
   return true;
 }
+
+const campoMarca = () => (J.comunes.campo === 'chapeta' ? 'chapeta' : 'numero');
 
 function entradaJornada(a) {
   const v = J.val.get(a.id) || {};
@@ -892,7 +931,11 @@ function entradaJornada(a) {
       <input type="number" data-k="meses" placeholder="meses" min="0" max="9.5" step="0.5" inputmode="decimal" value="${h(v.meses)}" ${v.res === 'P' ? '' : 'hidden'}>
     </div>`;
   }
-  if (J.tipo === 'marcacion') return `<div class="j-entrada"><input data-k="x" placeholder="Número nuevo" value="${h(v.x)}" autocomplete="off"></div>`;
+  if (J.tipo === 'marcacion') {
+    const ch = campoMarca() === 'chapeta';
+    const actual = ch ? L.chapeta(a) : a.numero;
+    return `<div class="j-entrada"><input data-k="x" placeholder="${ch ? 'Chapeta de vientre' : 'Número consecutivo'}${actual ? ` (hoy: ${h(actual)})` : ''}" value="${h(v.x)}" autocomplete="off" inputmode="numeric"></div>`;
+  }
   return `<div class="j-entrada"><input type="number" data-k="x" placeholder="Peso en kg" min="0" step="0.1" inputmode="decimal" value="${h(v.x)}"></div>`;
 }
 
@@ -918,7 +961,7 @@ function vJornada() {
       </form>
       ${POR_ANIMAL.includes(J.tipo) ? '<p class="ayuda">Marque cada animal y escriba su dato en la lista.</p>' : ''}
     </div>
-    <div class="buscador"><input type="search" id="j-q" placeholder="🔎 Buscar número o nombre" value="${h(J.q)}" autocomplete="off"></div>
+    <div class="buscador"><input type="search" id="j-q" placeholder="🔎 Buscar consecutivo, vientre o nombre" value="${h(J.q)}" autocomplete="off"></div>
     <div class="chips" id="j-fincas">${chip('', 'Todas las fincas', J.finca)}${S.config.fincas.map(f => chip(f.id, f.nombre, J.finca)).join('')}</div>
     <div class="filtros">
       <select id="j-cat" aria-label="Categoría"><option value="">Todas las categorías</option>${L.CATEGORIAS.map(c => opt(c, c, J.cat)).join('')}</select>
@@ -928,6 +971,7 @@ function vJornada() {
       <button type="button" class="btn btn-chico" id="j-todos">Marcar los de la lista</button>
       <button type="button" class="btn btn-chico" id="j-ninguno">Desmarcar todos</button>
       <label class="check"><input type="checkbox" id="j-solo" ${J.soloSel ? 'checked' : ''}> Ver solo marcados</label>
+      ${J.tipo === 'marcacion' ? '<button type="button" class="btn btn-chico" id="j-seguidos">Numerar seguidos</button>' : ''}
     </div>
     <div id="j-lista" class="lista"></div>
     <div class="pie-fijo"><button type="button" class="btn btn-primario btn-ancho" id="j-guardar"></button></div>`;
@@ -935,13 +979,36 @@ function vJornada() {
   const form = $('#j-form');
   conectarEvento(form, J.tipo);
   form.oninput = () => { const o = leer(form); J.fecha = o.fecha; J.comunes = o; };
-  form.onchange = form.oninput;
+  form.onchange = e => {
+    form.oninput();
+    if (e.target.name === 'campo') { J.val = new Map(); pintar(); actualizarSeguidos(); }
+  };
+  const actualizarSeguidos = () => {
+    const b = $('#j-seguidos');
+    if (b) b.hidden = campoMarca() !== 'numero';
+  };
+  actualizarSeguidos();
+  $('#j-seguidos') && ($('#j-seguidos').onclick = () => {
+    // Pone consecutivos seguidos a los animales marcados que no tienen número, en el orden de la lista
+    let n = Number(L.siguienteConsecutivo());
+    const usados = new Set([...J.val.values()].map(v => v.x).filter(Boolean));
+    let puestos = 0;
+    for (const a of visibles()) {
+      if (!J.sel.has(a.id) || a.numero || J.val.get(a.id)?.x) continue;
+      while (usados.has(String(n))) n++;
+      J.val.set(a.id, { x: String(n) });
+      usados.add(String(n));
+      n++; puestos++;
+    }
+    toast(puestos ? `Se asignaron ${puestos} consecutivos` : 'Marque animales sin número para numerarlos', puestos ? 'ok' : 'error');
+    pintar();
+  });
 
   const visibles = () => {
     const q = J.q.toLowerCase();
     return L.lista().filter(a => L.activo(a) &&
       (!J.finca || L.fincaDe(a) === J.finca) && (!J.cat || L.categoria(a) === J.cat) && (!J.sexo || a.sexo === J.sexo) &&
-      (!q || (a.numero || '').toLowerCase().includes(q) || (a.nombre || '').toLowerCase().includes(q)) &&
+      L.coincide(a, q) &&
       (!J.soloSel || J.sel.has(a.id)) && aplicaJornada(a)).sort(L.porNumero);
   };
   const contar = () => { const n = J.sel.size; $('#j-guardar').textContent = n ? `Guardar para ${n} animal${n === 1 ? '' : 'es'}` : 'Marque los animales'; };
@@ -1008,7 +1075,12 @@ async function guardarJornada() {
         datos = { resultado: pren ? 'prenada' : 'vacia', meses: pren ? num(v.meses) : '', veterinario: o.veterinario, ...(pren ? partirRef(padrePorDefecto(a)) : {}) };
       } else if (J.tipo === 'marcacion') {
         if (!v.x) { omitidos++; continue; }
-        datos = { numero: v.x.trim() };
+        const valor = v.x.trim();
+        const ch = campoMarca() === 'chapeta';
+        datos = ch ? { campo: 'chapeta', chapeta: valor } : { campo: 'numero', numero: valor };
+        const otro = ch ? L.chapetaRepetida(valor, id) : L.numeroRepetido(valor, id);
+        if (otro && !ids.includes(otro.id)) avisos.push(`${ch ? 'la chapeta' : 'el consecutivo'} ${valor} ya es de ${L.etiqueta(otro)}`);
+        if (lista.some(x => (ch ? x.datos.chapeta : x.datos.numero) === valor)) avisos.push(`${valor} está repetido en esta jornada`);
       } else {
         if (!v.x && J.tipo === 'pesaje') { omitidos++; continue; }
         datos = { peso: num(v.x) };
@@ -1020,7 +1092,12 @@ async function guardarJornada() {
     }
     lista.push({ animalId: id, tipo: J.tipo, fecha: o.fecha, datos, notas: o.notas });
   }
-  if (avisos.length && !confirm(`Ojo, posible consanguinidad: el toro elegido es pariente directo de ${avisos.join(', ')}. ¿Guardar de todas formas?`)) return;
+  if (avisos.length) {
+    const msg = J.tipo === 'marcacion'
+      ? `Ojo con estos números:\n• ${avisos.join('\n• ')}\n\n¿Guardar de todas formas?`
+      : `Ojo, posible consanguinidad: el toro elegido es pariente directo de ${avisos.join(', ')}. ¿Guardar de todas formas?`;
+    if (!confirm(msg)) return;
+  }
   if (!lista.length) { toast('No hay datos para guardar. Escriba el dato de cada animal marcado.', 'error'); return; }
   await guardarEventos(lista);
   for (const e of lista) await efectos(e);
@@ -1287,11 +1364,11 @@ function csv(filas) {
 }
 
 function exportarInventario() {
-  const filas = [['Número', 'Nombre', 'Sexo', 'Categoría', 'Fecha nacimiento', 'Edad (meses)', 'Raza', 'Color', 'Hierro', 'Finca', 'Estado', 'Estado reproductivo', 'Fecha probable parto', 'Madre', 'Padre', 'Partos', 'Último peso (kg)', 'Notas']];
+  const filas = [['Consecutivo', 'Número de vientre (chapeta)', 'Nombre', 'Sexo', 'Categoría', 'Fecha nacimiento', 'Edad (meses)', 'Raza', 'Color', 'Hierro', 'Finca', 'Estado', 'Estado reproductivo', 'Fecha probable parto', 'Madre', 'Padre', 'Partos', 'Último peso (kg)', 'Notas']];
   for (const a of L.lista().sort(L.porNumero)) {
     const r = a.sexo === 'H' ? L.repro(a) : null;
     const m = L.edadMeses(a);
-    filas.push([a.numero, a.nombre, a.sexo === 'H' ? 'Hembra' : 'Macho', L.categoria(a), a.fechaNac ? fmt(a.fechaNac) : '', m != null ? Math.floor(m) : '',
+    filas.push([a.numero, L.chapeta(a), a.nombre, a.sexo === 'H' ? 'Hembra' : 'Macho', L.categoria(a), a.fechaNac ? fmt(a.fechaNac) : '', m != null ? Math.floor(m) : '',
       a.raza, a.color, a.hierro, L.nombreFinca(L.fincaDe(a)), L.ESTADOS[L.estadoDe(a)], r?.estado || '', r?.fpp ? fmt(r.fpp) : '',
       a.madreId ? L.etiqueta(S.animales.get(a.madreId)) : '', L.padreDe(a)?.nombre || '', a.sexo === 'H' ? L.totalPartos(a) : '', L.ultimoPeso(a)?.peso || '', a.notas]);
   }
@@ -1299,14 +1376,14 @@ function exportarInventario() {
 }
 
 function exportarRegistros() {
-  const filas = [['Fecha', 'Número', 'Animal', 'Finca actual', 'Actividad', 'Detalle', 'Notas']];
+  const filas = [['Fecha', 'Consecutivo', 'Vientre', 'Animal', 'Finca actual', 'Actividad', 'Detalle', 'Notas']];
   const evs = [...S.eventos.values()].sort((x, y) => x.fecha.localeCompare(y.fecha));
   const tmp = document.createElement('div');
   for (const e of evs) {
     const a = S.animales.get(e.animalId);
     if (!a) continue;
     tmp.innerHTML = resumenEvento(e);
-    filas.push([fmt(e.fecha), a.numero, L.etiqueta(a), L.nombreFinca(L.fincaDe(a)), TIPOS[e.tipo]?.t || e.tipo, tmp.textContent, e.notas]);
+    filas.push([fmt(e.fecha), a.numero, L.chapeta(a), L.etiqueta(a), L.nombreFinca(L.fincaDe(a)), TIPOS[e.tipo]?.t || e.tipo, tmp.textContent, e.notas]);
   }
   descargar(new Blob([csv(filas)], { type: 'text/csv;charset=utf-8' }), `registros-${slug(S.config.nombre)}-${hoy()}.csv`);
 }

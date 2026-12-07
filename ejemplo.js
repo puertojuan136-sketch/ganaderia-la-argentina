@@ -41,7 +41,7 @@ export async function cargarEjemplo() {
   for (let i = 0; i < 24; i++) {
     const finca = i < 10 ? f1 : i < 20 ? f2 : f3;
     const toroF = finca === f2 ? toro2 : toro1;
-    const vaca = { id: uid(), numero: String(num++), nombre: nombres[i], sexo: 'H', raza: de(razas), color: de(colores), fechaNac: hace(ent(3 * 365, 9 * 365)), fincaId: finca, origen: 'nacido', partosPrevios: ent(1, 4), hierro: 'LA', ejemplo: true };
+    const vaca = { id: uid(), numero: String(num++), nombre: nombres[i], sexo: 'H', raza: de(razas), color: de(colores), fechaNac: hace(ent(3 * 365, 9 * 365)), fincaId: finca, origen: 'nacido', partosPrevios: ent(1, 4), hierro: 'LA', chapeta: String(i + 1), ejemplo: true };
     animales.push(vaca);
     vacas.push(vaca);
 
@@ -94,7 +94,7 @@ export async function cargarEjemplo() {
   for (let i = 0; i < 6; i++) {
     const madre = vacas[ent(0, vacas.length - 1)];
     const deToro = i < 3;
-    const nov = { id: uid(), numero: String(num++), nombre: '', sexo: 'H', raza: madre.raza, color: de(colores), fechaNac: hace(ent(330, 700)), madreId: madre.id, ...(deToro ? { padreTipo: 'toro', padreId: toro1.id } : { padreTipo: 'pajilla', padreId: de(pajillas).id }), fincaId: deToro ? f1 : f2, origen: 'nacido', hierro: 'LA', ejemplo: true };
+    const nov = { id: uid(), numero: String(num++), nombre: '', sexo: 'H', raza: madre.raza, color: de(colores), fechaNac: hace(ent(330, 700)), madreId: madre.id, ...(deToro ? { padreTipo: 'toro', padreId: toro1.id } : { padreTipo: 'pajilla', padreId: de(pajillas).id }), fincaId: deToro ? f1 : f2, origen: 'nacido', hierro: 'LA', chapeta: i < 2 ? String(30 + i) : '', ejemplo: true };
     animales.push(nov);
     ev(nov.id, 'destete', sumarDias(nov.fechaNac, 240), { peso: ent(165, 215) });
     ev(nov.id, 'vacuna', sumarDias(nov.fechaNac, 110), { producto: 'Brucelosis (RB51)' });

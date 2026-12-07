@@ -38,11 +38,22 @@ node servidor.cjs
 
 Luego abra http://localhost:5173. En `localhost` el modo sin internet viene apagado para que los cambios se vean de inmediato.
 
-## Publicar (para instalarla en los celulares)
+## Enlace de la app
 
-La carpeta `app/` se sube a un hosting gratuito con **https**, por ejemplo GitHub Pages o Netlify. Cada persona abre el enlace **una vez con internet**, la instala en la pantalla de inicio y desde ahí funciona sin señal. El hosting solo guarda el programa: los datos de la ganadería nunca salen del celular, salvo en los respaldos que usted mismo comparta.
+**https://puertojuan136-sketch.github.io/ganaderia-la-argentina/**
 
-**Al publicar una versión nueva**, cambie `VERSION` en `app/sw.js` (por ejemplo `'v2'`). Así los celulares instalados descargan la actualización la próxima vez que tengan señal y muestran el botón "Actualizar".
+Cada persona abre el enlace **una vez con internet**, la instala en la pantalla de inicio y desde ahí funciona sin señal. GitHub solo guarda el programa: los datos de la ganadería nunca salen del celular, salvo en los respaldos que usted mismo comparta.
+
+Repositorio: https://github.com/puertojuan136-sketch/ganaderia-la-argentina (rama `main` = proyecto completo, rama `gh-pages` = lo que se publica, sacado de la carpeta `app/`).
+
+## Publicar una versión nueva
+
+1. Cambie `VERSION` en `app/sw.js` (por ejemplo `'v2'`). Así los celulares instalados descargan la actualización la próxima vez que tengan señal y muestran el botón "Actualizar".
+2. Guarde los cambios y publique:
+
+```powershell
+git add -A; git commit -m "Descripción del cambio"; git push; git subtree push --prefix app origin gh-pages
+```
 
 ## Recomendaciones
 

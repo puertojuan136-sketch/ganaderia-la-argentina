@@ -1,0 +1,19 @@
+rules_version = '2';
+// Reglas de seguridad de la base de datos en la nube (Firebase → Firestore → Reglas).
+// Solo las cuentas de Google de esta lista pueden leer o escribir los datos de la ganadería.
+// Para dar acceso a otra persona, agregue su correo a la lista y publique las reglas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autorizado() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'CORREO-1@gmail.com',
+          'CORREO-2@gmail.com'
+        ];
+    }
+    match /ganaderias/{ganaderia}/{documento=**} {
+      allow read, write: if autorizado();
+    }
+  }
+}

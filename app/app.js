@@ -1,11 +1,16 @@
 import {
   S, cargar, guardarAnimal, guardarEventos, guardarEvento, borrarEvento, borrarAnimal,
   guardarPajilla, borrarPajilla, guardarConfig, agregarFoto, fotosDe, hacerPrincipal, borrarFoto,
-  exportar, importar, borrarTodo, borrarEjemplo, uid,
+  exportar, importar, borrarTodo, borrarEjemplo, uid, meta, guardarMeta, alCambiar,
 } from './datos.js';
 import * as L from './logica.js';
 import { hoy, fmt, dias, faltan } from './fechas.js';
 import { cargarEjemplo } from './ejemplo.js';
+import * as nube from './nube.js';
+import * as carpeta from './carpeta.js';
+import { LOGO } from './logo.js';
+
+const esPC = () => window.matchMedia('(min-width: 1000px)').matches;
 
 const vista = document.getElementById('vista');
 const dlg = document.getElementById('modal');
@@ -199,9 +204,10 @@ const chip = (v, t, actual) => `<button type="button" class="chip ${String(v) ==
 /* =================== rutas =================== */
 const RUTAS = {
   '': vInicio, inventario: vInventario, animal: vFicha, jornada: vJornada, pendientes: vPendientes,
-  indicadores: vIndicadores, mas: vMas, toros: vToros, pajilla: vPajilla, ajustes: vAjustes, respaldo: vRespaldo, ayuda: vAyuda,
+  indicadores: vIndicadores, mas: vMas, toros: vToros, pajilla: vPajilla, ajustes: vAjustes, respaldo: vSinc, sinc: vSinc, ayuda: vAyuda,
 };
-const NAV_DE = { animal: 'inventario', toros: 'mas', pajilla: 'mas', ajustes: 'mas', respaldo: 'mas', indicadores: 'mas', ayuda: 'mas' };
+const NAV_DE = { animal: 'inventario', pajilla: 'toros', respaldo: 'sinc', ayuda: 'mas' };
+const NAV_MOVIL = { toros: 'mas', ajustes: 'mas', sinc: 'mas', indicadores: 'mas' };
 
 function render() {
   const [ruta = '', ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -212,7 +218,8 @@ function render() {
     vista.innerHTML = `<div class="card aviso-error">Ocurrió un error mostrando esta pantalla: ${h(e.message)}</div>`;
   }
   const nav = NAV_DE[ruta] ?? (ruta in RUTAS ? ruta : '');
-  $$('.nav a').forEach(a => a.classList.toggle('activo', a.dataset.ruta === nav));
+  const navMovil = NAV_MOVIL[nav] ?? nav;
+  $$('.nav a').forEach(a => a.classList.toggle('activo', a.dataset.ruta === (a.classList.contains('solo-pc') || esPC() ? nav : navMovil)));
   const n = L.pendientes().filter(g => g.nivel === 'alta').reduce((s, g) => s + g.items.length, 0);
   const b = $('#badge');
   b.hidden = !n;
@@ -237,12 +244,14 @@ function vInicio() {
   if (!todos.length) {
     vista.innerHTML = `
       <div class="card bienvenida">
-        <h2>Bienvenido 👋</h2>
-        <p>Esta app guarda el inventario <b>dentro de este celular</b>, así que funciona sin internet en la finca.</p>
+        <div class="logo-grande">${LOGO}</div>
+        <h2>Bienvenido</h2>
+        <p>El inventario se guarda <b>dentro de este equipo</b>, así que funciona sin internet en la finca.${nube.estado.configurada ? ' Si otro equipo ya tiene los datos, conecte este a la nube para traerlos.' : ''}</p>
         <div class="botones-col">
-          <button class="btn btn-primario" data-acc="nuevo">+ Agregar el primer animal</button>
+          ${nube.estado.configurada ? '<a class="btn btn-primario" href="#/sinc">☁️ Conectar a la nube y traer los datos</a>' : ''}
+          <button class="btn ${nube.estado.configurada ? '' : 'btn-primario'}" data-acc="nuevo">+ Agregar el primer animal</button>
           <button class="btn" data-acc="ejemplo">Cargar datos de ejemplo para conocer la app</button>
-          <a class="btn" href="#/respaldo">Cargar un respaldo</a>
+          <a class="btn" href="#/sinc">Cargar un respaldo</a>
           <a class="btn btn-texto" href="#/ayuda">¿Cómo funciona?</a>
         </div>
       </div>`;
@@ -255,8 +264,7 @@ function vInicio() {
   const pren = hembrasRep.filter(a => L.repro(a).prenada);
   const prox = pren.filter(a => { const r = L.repro(a); return r.fpp && dias(hoy(), r.fpp) <= S.config.diasAntesParto; }).length;
   const pend = L.pendientes();
-  const ur = S.config.ultimoRespaldo;
-  const dr = ur ? dias(ur.slice(0, 10), hoy()) : null;
+  const dr = diasSinCopia();
   const porFinca = S.config.fincas.map(f => {
     const aqui = act.filter(a => L.fincaDe(a) === f.id);
     const cats = {};
@@ -265,7 +273,7 @@ function vInicio() {
   });
 
   vista.innerHTML = `
-    ${dr === null || dr > 30 ? `<a class="aviso" href="#/respaldo">💾 ${dr === null ? 'Todavía no ha hecho ningún respaldo.' : `Último respaldo hace ${dr} días.`} Toque aquí para guardar una copia.</a>` : ''}
+    ${dr === null || dr > 30 ? `<a class="aviso" href="#/sinc">💾 ${dr === null ? 'Estos datos todavía no tienen ninguna copia de seguridad.' : `La última copia de seguridad fue hace ${dr} días.`} Toque aquí para ${nube.estado.configurada ? 'sincronizar o respaldar' : 'guardar una copia'}.</a>` : ''}
     ${todos.some(a => a.ejemplo) ? `<a class="aviso info" href="#/mas">Está viendo datos de ejemplo. Puede quitarlos en <b>Más</b>.</a>` : ''}
     <div class="kpis">
       ${kpi(act.length, 'Animales activos')}
@@ -293,6 +301,14 @@ function vInicio() {
   $$('[data-finca]').forEach(b => (b.onclick = () => { F.finca = b.dataset.finca; F.estado = 'activo'; guardarLocal('filtroInv', F); location.hash = '#/inventario'; }));
   $('[data-acc=nuevo]').onclick = () => formAnimal();
   $('[data-acc=parto]').onclick = elegirMadreParto;
+}
+
+/** Días desde la última copia de los datos fuera de este equipo (nube sin pendientes, carpeta o archivo). */
+function diasSinCopia() {
+  const fechas = [meta('ultimoRespaldo'), meta('ultimoRespaldoCarpeta')];
+  if (nube.estado.pendientes === 0) fechas.push(meta('ultimaSinc'));
+  const u = fechas.filter(Boolean).sort().at(-1);
+  return u ? dias(u.slice(0, 10), hoy()) : null;
 }
 
 function elegirMadreParto() {
@@ -334,7 +350,35 @@ function vInventario() {
       (!q || (a.numero || '').toLowerCase().includes(q) || (a.nombre || '').toLowerCase().includes(q)),
     ).sort(L.porNumero);
     $('#resumen-inv').textContent = `${res.length} animal${res.length === 1 ? '' : 'es'}`;
-    $('#lista-inv').innerHTML = res.length ? res.map(a => fila(a)).join('') : '<p class="vacio">No hay animales con estos filtros.</p>';
+    if (!res.length) { $('#lista-inv').innerHTML = '<p class="vacio">No hay animales con estos filtros.</p>'; return; }
+    if (esPC()) { tablaInventario(res); return; }
+    $('#lista-inv').innerHTML = res.map(a => fila(a)).join('');
+  };
+  const tablaInventario = res => {
+    const col = COLUMNAS.find(c => c.k === ORDEN.k) || COLUMNAS[0];
+    const filas = res.map(a => ({ a, v: Object.fromEntries(COLUMNAS.map(c => [c.k, c.v(a)])) }));
+    if (col.k !== 'numero') {
+      filas.sort((x, y) => {
+        const p = x.v[col.k], q = y.v[col.k];
+        if (p === q) return L.porNumero(x.a, y.a);
+        if (p === '' || p == null) return 1;
+        if (q === '' || q == null) return -1;
+        return (typeof p === 'number' ? p - q : String(p).localeCompare(String(q), 'es', { numeric: true })) * ORDEN.dir;
+      });
+    } else if (ORDEN.dir < 0) filas.reverse();
+    $('#lista-inv').innerHTML = `<div class="card tabla-inv"><div class="tabla-scroll"><table>
+      <thead><tr>${COLUMNAS.map(c => `<th><button type="button" data-orden="${c.k}">${c.t}${c.k === col.k ? (ORDEN.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead>
+      <tbody>${filas.map(({ a, v }) => `<tr data-id="${a.id}" tabindex="0">${COLUMNAS.map(c => `<td>${c.html ? c.html(a, v[c.k]) : h(c.f ? c.f(v[c.k]) : v[c.k])}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div></div>`;
+    $$('[data-orden]').forEach(b => (b.onclick = () => {
+      ORDEN.dir = ORDEN.k === b.dataset.orden ? -ORDEN.dir : 1;
+      ORDEN.k = b.dataset.orden;
+      pintar();
+    }));
+    $$('.tabla-inv tbody tr').forEach(tr => {
+      tr.onclick = () => (location.hash = '#/animal/' + tr.dataset.id);
+      tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); };
+    });
   };
   $('#q').oninput = e => { F.q = e.target.value; pintar(); };
   $$('#ch-finca .chip').forEach(b => (b.onclick = () => { F.finca = b.dataset.v; $$('#ch-finca .chip').forEach(x => x.classList.toggle('on', x === b)); pintar(); }));
@@ -344,6 +388,22 @@ function vInventario() {
   $('#fab').onclick = () => formAnimal(null, F.finca ? { fincaId: F.finca } : {});
   pintar();
 }
+
+const ORDEN = { k: 'numero', dir: 1 };
+const COLUMNAS = [
+  { k: 'numero', t: 'Número', v: a => a.numero || '', html: a => `<span class="celda-animal">${mini(a)}<b>${h(a.numero ? '#' + a.numero : 'Sin número')}</b></span>` },
+  { k: 'nombre', t: 'Nombre', v: a => a.nombre || '' },
+  { k: 'sexo', t: 'Sexo', v: a => (a.sexo === 'H' ? 'Hembra' : 'Macho') },
+  { k: 'cat', t: 'Categoría', v: a => L.categoria(a) },
+  { k: 'edad', t: 'Edad', v: a => L.edadMeses(a) ?? '', html: a => h(L.textoEdad(a)) },
+  { k: 'finca', t: 'Finca', v: a => L.nombreFinca(L.fincaDe(a)) },
+  { k: 'repro', t: 'Reproducción', v: a => (a.sexo === 'H' && L.activo(a) ? L.repro(a).estado : ''), html: a => chipEstado(a) },
+  { k: 'fpp', t: 'Parto probable', v: a => (a.sexo === 'H' ? L.repro(a).fpp || '' : ''), f: fmtVacio },
+  { k: 'madre', t: 'Madre', v: a => (a.madreId ? L.etiqueta(S.animales.get(a.madreId)) : '') },
+  { k: 'padre', t: 'Padre', v: a => L.padreDe(a)?.nombre || '' },
+  { k: 'peso', t: 'Último peso', v: a => L.ultimoPeso(a)?.peso ?? '', f: x => (x === '' ? '' : nf.format(x) + ' kg') },
+];
+function fmtVacio(s) { return s ? fmt(s) : ''; }
 
 /* =================== HOJA DE VIDA =================== */
 let urlsGaleria = [];
@@ -380,6 +440,7 @@ function vFicha(id) {
       <button class="btn" data-acc="mover">🚚 Mover</button>` : ''}
       <button class="btn" data-acc="editar">✏️ Editar</button>
     </div>
+    <div class="ficha-cols"><div>
     ${alertas.length ? `<div class="card alertas">${alertas.map(({ g, it }) => `<a href="#/pendientes/${g.id}" class="alerta ${g.nivel}">${g.ico} <b>${h(g.titulo)}</b> · ${h(it.detalle)}</a>`).join('')}</div>` : ''}
     <div class="card"><h3>Datos</h3><dl class="datos">
       ${dato('Sexo', a.sexo === 'H' ? 'Hembra' : 'Macho')}
@@ -393,9 +454,11 @@ function vFicha(id) {
     </dl></div>
     ${r && cat !== 'Ternera' && cat !== 'Novilla de levante' ? cardRepro(a, r) : ''}
     <div class="card"><h3>Genealogía</h3>${arbol(a)}</div>
+    </div><div>
     <div class="card"><h3>Hijos (${hijos.length})</h3>${hijos.length ? `<div class="lista">${hijos.map(x => fila(x, x.fechaNac ? 'Nació ' + fmt(x.fechaNac) : '')).join('')}</div>` : '<p class="vacio">Sin hijos registrados.</p>'}</div>
     <div class="card"><h3>Fotos</h3><div class="galeria" id="galeria"></div><button class="btn" id="btn-foto2">📷 Agregar foto</button></div>
     <div class="card"><h3>Historial (${historial.length})</h3>${historial.length ? `<ul class="historial">${historial.map(itemHist).join('')}</ul>` : '<p class="vacio">Sin registros todavía.</p>'}</div>
+    </div></div>
     <button class="btn btn-texto peligro" data-acc="eliminar">Eliminar este animal</button>`;
 
   $('[data-acc=evento]') && ($('[data-acc=evento]').onclick = () => formEvento(a));
@@ -539,26 +602,34 @@ async function cargarGaleria(a) {
   $('#btn-foto').onclick = () => (principal ? verFoto(a, principal) : pedirFoto(a.id));
   if (!fotos.length) { g.innerHTML = '<p class="vacio">Sin fotos.</p>'; return; }
   g.innerHTML = fotos.map((f, i) => {
-    const u = URL.createObjectURL(f.blob);
-    urlsGaleria.push(u);
+    const u = f.blob ? URL.createObjectURL(f.blob) : imgSegura(f.mini);
+    if (f.blob) urlsGaleria.push(u);
     return `<button type="button" class="foto-g${f.id === a.fotoId ? ' principal' : ''}" data-i="${i}"><img src="${u}" alt="Foto del ${fmt(f.fecha)}"></button>`;
   }).join('');
   $$('.foto-g', g).forEach(b => (b.onclick = () => verFoto(a, fotos[b.dataset.i])));
-  if (principal) { const img = $('#img-principal'); if (img) img.src = urlsGaleria[fotos.indexOf(principal)]; }
+  if (principal?.blob) { const img = $('#img-principal'); if (img) img.src = URL.createObjectURL(principal.blob); }
+  // Fotos tomadas en otro equipo: bajar la imagen grande si hay señal
+  const faltan = fotos.filter(f => !f.blob);
+  if (faltan.length && nube.estaConectada() && navigator.onLine) {
+    let alguna = false;
+    for (const f of faltan) alguna = !!(await nube.descargarFoto(f.id)) || alguna;
+    if (alguna && document.body.contains(g)) cargarGaleria(a);
+  }
 }
 
 function verFoto(a, foto) {
-  const u = URL.createObjectURL(foto.blob);
+  const u = foto.blob ? URL.createObjectURL(foto.blob) : imgSegura(foto.mini);
   modal({
     titulo: `Foto · ${fmt(foto.fecha)}`, soloCerrar: true,
     cuerpo: `<img class="foto-grande" src="${u}" alt="">
+      ${foto.blob ? '' : '<p class="ayuda">Esta foto se tomó en otro equipo. Se ve en tamaño pequeño hasta que se descargue con señal.</p>'}
       <div class="botones-col">
         ${foto.id !== a.fotoId ? '<button type="button" class="btn" id="f-principal">⭐ Usar como foto principal</button>' : ''}
         <button type="button" class="btn" id="f-otra">📷 Agregar otra foto</button>
         <button type="button" class="btn btn-peligro" id="f-borrar">🗑️ Eliminar foto</button>
       </div>`,
     alAbrir: () => {
-      dlg.addEventListener('close', () => URL.revokeObjectURL(u), { once: true });
+      if (foto.blob) dlg.addEventListener('close', () => URL.revokeObjectURL(u), { once: true });
       $('#f-principal') && ($('#f-principal').onclick = async () => { await hacerPrincipal(foto); dlg.close(); render(); });
       $('#f-otra').onclick = () => { dlg.close(); pedirFoto(a.id); };
       $('#f-borrar').onclick = async () => { if (!confirm('¿Eliminar esta foto?')) return; await borrarFoto(foto); dlg.close(); toast('Foto eliminada'); render(); };
@@ -1037,7 +1108,7 @@ function vMas() {
     <nav class="card menu">
       <a href="#/indicadores">📊 <span>Indicadores<small>Preñez, intervalo entre partos, comparación de toros</small></span></a>
       <a href="#/toros">🐂 <span>Toros y pajillas<small>Padrotes y pajillas de IATF</small></span></a>
-      <a href="#/respaldo">💾 <span>Respaldo y Excel<small>Copias de seguridad, pasar datos a otro celular</small></span></a>
+      <a href="#/sinc">☁️ <span>Sincronización y respaldos<small>Nube, copia en el computador, Excel</small></span></a>
       <a href="#/ajustes">⚙️ <span>Fincas y ajustes<small>Nombres de fincas, finca de maternidad, alertas</small></span></a>
       <a href="#/ayuda">❓ <span>Ayuda e instalación<small>Cómo instalarla y usarla sin internet</small></span></a>
     </nav>
@@ -1045,7 +1116,7 @@ function vMas() {
       <p class="ayuda">Sirven para conocer la app. Quítelos antes de empezar con sus animales reales.</p>
       ${hayEjemplo ? '<button type="button" class="btn btn-peligro" id="quitar-ej">Quitar datos de ejemplo</button>' : '<button type="button" class="btn" id="cargar-ej">Cargar datos de ejemplo</button>'}
     </div>
-    <p class="version">Ganadería · versión 1.0 · los datos se guardan solo en este dispositivo</p>`;
+    <p class="version">Ganadería · versión 1.0 · los datos se guardan en este equipo y se sincronizan con la nube</p>`;
   $('#quitar-ej') && ($('#quitar-ej').onclick = async () => {
     if (!confirm('¿Quitar todos los animales y pajillas de ejemplo? Sus datos reales no se tocan.')) return;
     await borrarEjemplo();
@@ -1155,7 +1226,7 @@ function vAjustes() {
       <button type="submit" class="btn btn-primario btn-ancho">Guardar ajustes</button>
     </form>
     <div class="card"><h3>Zona de peligro</h3>
-      <p class="ayuda">Borra todos los animales, registros y fotos de <b>este celular</b>. Haga un respaldo antes.</p>
+      <p class="ayuda">Borra todos los animales, registros y fotos de <b>este equipo</b> (no los de la nube ni los de otros equipos). Haga un respaldo antes.</p>
       <button type="button" class="btn btn-peligro" id="borrar-todo">Borrar todos los datos</button>
     </div>`;
   let fincas = c.fincas.map(f => ({ ...f }));
@@ -1182,7 +1253,7 @@ function vAjustes() {
     render();
   };
   $('#borrar-todo').onclick = async () => {
-    const t = prompt('Esto borra TODO lo guardado en este celular. Para confirmar escriba BORRAR');
+    const t = prompt('Esto borra TODO lo guardado en este equipo. Para confirmar escriba BORRAR');
     if (t !== 'BORRAR') return;
     await borrarTodo();
     toast('Datos borrados');
@@ -1193,7 +1264,7 @@ function vAjustes() {
 /* =================== RESPALDO =================== */
 async function hacerRespaldo(conFotos, compartir) {
   toast('Preparando respaldo…');
-  const datos = await exportar(conFotos);
+  const datos = await exportar(conFotos ? 'completo' : 'sinFotos');
   const nombre = `respaldo-${slug(S.config.nombre)}-${hoy()}.json`;
   const blob = new Blob([JSON.stringify(datos)], { type: 'application/json' });
   if (compartir) {
@@ -1203,7 +1274,7 @@ async function hacerRespaldo(conFotos, compartir) {
       catch (e) { if (e.name === 'AbortError') return; descargar(blob, nombre); }
     } else descargar(blob, nombre);
   } else descargar(blob, nombre);
-  await guardarConfig({ ...S.config, ultimoRespaldo: new Date().toISOString() });
+  await guardarMeta('ultimoRespaldo', new Date().toISOString());
   toast('Respaldo listo');
   render();
 }
@@ -1240,39 +1311,135 @@ function exportarRegistros() {
   descargar(new Blob([csv(filas)], { type: 'text/csv;charset=utf-8' }), `registros-${slug(S.config.nombre)}-${hoy()}.csv`);
 }
 
-async function vRespaldo() {
-  setTitulo('Respaldo y Excel', true);
-  const ur = S.config.ultimoRespaldo;
+function claveNube() {
+  const e = nube.estado;
+  return [e.usuario?.email, e.sincronizando, e.pendientes, e.ultima, e.error, e.enLinea, meta('nubeConectada')].join('|');
+}
+
+function textoHace(iso) {
+  if (!iso) return 'nunca';
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return 'hace un momento';
+  if (min < 60) return `hace ${min} min`;
+  if (min < 48 * 60) return `hace ${Math.round(min / 60)} h`;
+  return `el ${fmt(iso.slice(0, 10))}`;
+}
+
+function pintarIndicador() {
+  const b = $('#estado-nube');
+  if (!b) return;
+  const e = nube.estado;
+  if (!e.configurada) { b.hidden = true; return; }
+  b.hidden = false;
+  let txt, cls, tit;
+  if (!meta('nubeConectada') || !e.usuario) { txt = '☁︎ Conectar'; cls = 'apagado'; tit = 'Este equipo no está conectado a la nube'; }
+  else if (e.sincronizando) { txt = '⟳'; cls = 'girando'; tit = 'Sincronizando…'; }
+  else if (e.error) { txt = '⚠'; cls = 'error'; tit = e.error; }
+  else if (!e.enLinea) { txt = e.pendientes ? `☁︎ ${e.pendientes}` : '☁︎'; cls = 'apagado'; tit = `Sin señal${e.pendientes ? ` · ${e.pendientes} cambios por subir` : ''}`; }
+  else if (e.pendientes) { txt = `↑ ${e.pendientes}`; cls = 'pendiente'; tit = `${e.pendientes} cambios por subir`; }
+  else { txt = '☁︎ ✓'; cls = 'ok'; tit = `Sincronizado ${textoHace(e.ultima)}`; }
+  b.textContent = txt;
+  b.className = 'estado-nube ' + cls;
+  b.title = tit;
+  b.setAttribute('aria-label', tit);
+}
+
+let claveSinc = '';
+async function vSinc() {
+  setTitulo('Sincronización y respaldos', true);
+  const e = nube.estado;
+  claveSinc = claveNube();
+  const rol = meta('rol') || (esPC() ? '' : 'campo');
+  const conectada = meta('nubeConectada') && e.usuario;
+  const ur = meta('ultimoRespaldo');
+
+  let tarjetaNube;
+  if (!e.configurada) {
+    tarjetaNube = `<p>La sincronización todavía no está activada. Se activa una sola vez creando el proyecto de Firebase (Google) y poniendo sus datos en <code>nube-config.js</code>. Mientras tanto, cada equipo guarda sus propios datos y se pueden pasar con respaldos.</p>`;
+  } else if (!conectada) {
+    tarjetaNube = `<p>Conecte este equipo con una cuenta de Google autorizada. Desde ese momento los cambios se suben y se bajan solos cada vez que haya internet.</p>
+      ${e.enLinea ? '' : '<p class="aviso">Este equipo no tiene internet ahora. Conéctelo cuando tenga señal.</p>'}
+      ${e.error ? `<p class="aviso aviso-error">${h(e.error)}</p>` : ''}
+      <button type="button" class="btn btn-primario btn-ancho" id="nube-conectar" ${e.enLinea ? '' : 'disabled'}>Conectar con Google</button>`;
+  } else {
+    tarjetaNube = `<dl class="datos">
+        ${dato('Cuenta', e.usuario.email)}
+        ${dato('Estado', e.sincronizando ? 'Sincronizando…' : !e.enLinea ? 'Sin internet (se sincroniza al volver la señal)' : e.error ? 'Con error' : 'Al día')}
+        ${dato('Última sincronización', textoHace(e.ultima))}
+        ${dato('Cambios por subir', String(e.pendientes))}
+      </dl>
+      ${e.error ? `<p class="aviso aviso-error">${h(e.error)}</p>` : ''}
+      <div class="botones-col">
+        <button type="button" class="btn btn-primario" id="nube-sinc" ${e.enLinea && !e.sincronizando ? '' : 'disabled'}>⟳ Sincronizar ahora</button>
+        <button type="button" class="btn btn-texto" id="nube-salir">Desconectar este equipo</button>
+      </div>`;
+  }
+
   vista.innerHTML = `
-    <div class="card"><h3>💾 Copia de seguridad</h3>
-      <p>Los datos viven <b>solo en este celular</b>. Si el celular se pierde o se daña, se pierden. Haga un respaldo después de cada visita y guárdelo en WhatsApp, Google Drive o el correo cuando tenga señal.</p>
-      <p class="sub">Último respaldo: <b>${ur ? fmt(ur.slice(0, 10)) : 'nunca'}</b></p>
+    <div class="sinc-grid">
+    <div class="card"><h3>🖥️ Este equipo</h3>
+      <p class="ayuda">El <b>computador principal</b> es el programa general: guarda todas las fotos en grande y hace el respaldo automático en una carpeta. Los celulares son el apoyo para registrar en la finca.</p>
+      <div class="seg">${radio('rol', 'principal', '💻 Computador principal', rol)}${radio('rol', 'campo', '📱 Celular de campo', rol)}</div>
+    </div>
+
+    <div class="card"><h3>☁️ Sincronización entre equipos</h3>${tarjetaNube}</div>
+
+    ${rol === 'principal' ? `<div class="card" id="tarjeta-carpeta"><h3>💻 Respaldo automático en el computador</h3><p class="sub">Revisando…</p></div>` : ''}
+
+    <div class="card"><h3>💾 Respaldo en un archivo</h3>
+      <p class="ayuda">Una copia completa en un archivo, para guardarla en WhatsApp, el correo o una memoria USB.</p>
+      <p class="sub">Último respaldo en archivo: <b>${ur ? fmt(ur.slice(0, 10)) : 'nunca'}</b></p>
       <label class="check"><input type="checkbox" id="con-fotos" checked> Incluir fotos (el archivo queda más pesado)</label>
       <div class="botones-col">
-        <button type="button" class="btn btn-primario" id="resp-compartir">📤 Hacer respaldo y compartir</button>
-        <button type="button" class="btn" id="resp-descargar">⬇️ Hacer respaldo y guardarlo en el teléfono</button>
+        <button type="button" class="btn" id="resp-compartir">📤 Hacer respaldo y compartir</button>
+        <button type="button" class="btn" id="resp-descargar">⬇️ Hacer respaldo y guardarlo en este equipo</button>
       </div>
     </div>
+
     <div class="card"><h3>📥 Cargar un respaldo</h3>
-      <p>Une los datos del archivo con los de este celular. Si un mismo animal o registro se cambió en los dos, queda la versión más reciente. Así puede <b>pasar datos de un celular a otro</b>.</p>
+      <p class="ayuda">Une los datos del archivo con los de este equipo. Si un mismo registro cambió en los dos, queda la versión más reciente.</p>
       <input type="file" id="archivo-resp" accept=".json,application/json" hidden>
       <button type="button" class="btn" id="resp-cargar">Elegir archivo de respaldo…</button>
     </div>
+
     <div class="card"><h3>📊 Exportar a Excel</h3>
-      <p>Archivos .csv que se abren en Excel o Google Sheets.</p>
+      <p class="ayuda">Archivos .csv que se abren en Excel o Google Sheets.</p>
       <div class="botones-col">
         <button type="button" class="btn" id="csv-inv">Inventario completo</button>
         <button type="button" class="btn" id="csv-reg">Todos los registros (vacunas, partos, traslados…)</button>
       </div>
     </div>
-    <div class="card"><h3>📱 Almacenamiento</h3><p id="almac" class="sub">Calculando…</p></div>`;
-  $('#resp-compartir').onclick = () => hacerRespaldo($('#con-fotos').checked, true).catch(e => toast(e.message, 'error'));
-  $('#resp-descargar').onclick = () => hacerRespaldo($('#con-fotos').checked, false).catch(e => toast(e.message, 'error'));
+
+    <div class="card"><h3>📱 Almacenamiento de este equipo</h3><p id="almac" class="sub">Calculando…</p></div>
+    </div>`;
+
+  $$('[name=rol]').forEach(r => (r.onchange = async () => {
+    await guardarMeta('rol', r.value);
+    toast(r.value === 'principal' ? 'Este equipo es el computador principal' : 'Este equipo es de campo');
+    if (r.value === 'principal' && nube.estaConectada()) nube.sincronizar();
+    render();
+  }));
+  if ($('#nube-conectar')) {
+    nube.preparar();
+    $('#nube-conectar').onclick = async () => {
+      try { await nube.conectar(); toast('Equipo conectado a la nube'); }
+      catch (err) { toast(nube.traducir(err), 'error'); }
+      render();
+    };
+  }
+  $('#nube-sinc') && ($('#nube-sinc').onclick = () => nube.sincronizar());
+  $('#nube-salir') && ($('#nube-salir').onclick = async () => {
+    if (!confirm('¿Desconectar este equipo de la nube? Los datos se quedan guardados aquí, pero dejan de sincronizarse.')) return;
+    await nube.desconectar();
+    render();
+  });
+  $('#resp-compartir').onclick = () => hacerRespaldo($('#con-fotos').checked, true).catch(err => toast(err.message, 'error'));
+  $('#resp-descargar').onclick = () => hacerRespaldo($('#con-fotos').checked, false).catch(err => toast(err.message, 'error'));
   $('#csv-inv').onclick = exportarInventario;
   $('#csv-reg').onclick = exportarRegistros;
   $('#resp-cargar').onclick = () => $('#archivo-resp').click();
-  $('#archivo-resp').onchange = async e => {
-    const file = e.target.files[0];
+  $('#archivo-resp').onchange = async ev => {
+    const file = ev.target.files[0];
     if (!file) return;
     try {
       toast('Cargando respaldo…');
@@ -1280,15 +1447,67 @@ async function vRespaldo() {
       toast(`Listo: ${r.nuevos} registros nuevos, ${r.actualizados} actualizados, ${r.iguales} sin cambios`);
       render();
     } catch (err) { toast('No se pudo cargar: ' + err.message, 'error'); }
-    e.target.value = '';
+    ev.target.value = '';
   };
+  if (rol === 'principal') pintarCarpeta();
   try {
     const [est, pers] = await Promise.all([navigator.storage?.estimate?.(), navigator.storage?.persisted?.()]);
     const el = $('#almac');
     if (!el) return;
     const mb = x => nf.format((x || 0) / 1048576);
-    el.innerHTML = `${est ? `Usando ${mb(est.usage)} MB de ${mb(est.quota)} MB disponibles.` : ''} ${pers ? '✔ El navegador no borrará estos datos.' : '⚠️ Instale la app en la pantalla de inicio para que el navegador no borre los datos.'}`;
+    el.innerHTML = `${est ? `Usando ${mb(est.usage)} MB de ${mb(est.quota)} MB disponibles.` : ''} ${pers ? '✔ El navegador no borrará estos datos.' : '⚠️ Instale la app para que el navegador no borre los datos.'}`;
   } catch { /* no disponible */ }
+}
+
+async function pintarCarpeta() {
+  const el = $('#tarjeta-carpeta');
+  if (!el) return;
+  const c = await carpeta.estadoCarpeta();
+  let cuerpo;
+  if (!c.disponible) {
+    cuerpo = '<p>Esta función está disponible en <b>Chrome o Edge</b> del computador (con la app instalada).</p>';
+  } else if (!c.conectada) {
+    cuerpo = `<p>Elija una carpeta del computador. La app guardará ahí un respaldo cada día y una copia de cada foto, sin que tenga que hacer nada.</p>
+      <p class="ayuda">💡 Si elige una carpeta dentro de <b>Google Drive</b> (con "Google Drive para computadoras" instalado), los respaldos también quedan en Google Drive.</p>
+      <button type="button" class="btn btn-primario btn-ancho" id="carp-elegir">📁 Elegir carpeta de respaldos</button>`;
+  } else if (c.permiso !== 'granted') {
+    cuerpo = `<p>Carpeta: <b>${h(c.nombre)}</b></p>
+      <p class="aviso">El navegador pide confirmar el permiso para seguir guardando respaldos en esta carpeta.</p>
+      <div class="botones-col">
+        <button type="button" class="btn btn-primario" id="carp-reactivar">Permitir y respaldar ahora</button>
+        <button type="button" class="btn btn-texto" id="carp-elegir">Elegir otra carpeta</button>
+      </div>`;
+  } else {
+    cuerpo = `<dl class="datos">${dato('Carpeta', c.nombre)}${dato('Último respaldo', textoHace(c.ultimo))}${dato('Se guardan', 'un archivo por día (últimos 60) y todas las fotos')}</dl>
+      <div class="botones-col">
+        <button type="button" class="btn" id="carp-ahora">💾 Respaldar ahora</button>
+        <button type="button" class="btn" id="carp-restaurar">♻️ Restaurar el último respaldo de la carpeta</button>
+        <button type="button" class="btn btn-texto" id="carp-elegir">Elegir otra carpeta</button>
+      </div>`;
+  }
+  el.innerHTML = `<h3>💻 Respaldo automático en el computador</h3>${cuerpo}`;
+  $('#carp-elegir') && ($('#carp-elegir').onclick = async () => {
+    try { await carpeta.elegirCarpeta(); toast('Carpeta elegida y primer respaldo guardado'); }
+    catch (err) { if (err.name !== 'AbortError') toast('No se pudo usar la carpeta: ' + err.message, 'error'); }
+    pintarCarpeta();
+  });
+  $('#carp-reactivar') && ($('#carp-reactivar').onclick = async () => {
+    try { if (await carpeta.reactivar()) toast('Respaldo guardado'); } catch (err) { toast(err.message, 'error'); }
+    pintarCarpeta();
+  });
+  $('#carp-ahora') && ($('#carp-ahora').onclick = async () => {
+    try { toast('Guardando respaldo…'); if (await carpeta.respaldarEnCarpeta()) toast('Respaldo guardado en la carpeta'); }
+    catch (err) { toast(err.message, 'error'); }
+    pintarCarpeta();
+  });
+  $('#carp-restaurar') && ($('#carp-restaurar').onclick = async () => {
+    if (!confirm('¿Cargar el último respaldo de la carpeta? Se une con los datos de este equipo; no se borra nada.')) return;
+    try {
+      const r = await carpeta.restaurarDeCarpeta();
+      toast(`${r.archivo}: ${r.nuevos} nuevos, ${r.actualizados} actualizados`);
+      render();
+    } catch (err) { toast(err.message, 'error'); }
+  });
 }
 
 /* =================== AYUDA =================== */
@@ -1299,7 +1518,7 @@ function vAyuda() {
       <p><b>Android (Chrome):</b> abra el enlace de la app con internet, toque el menú ⋮ y elija <b>"Instalar aplicación"</b> o <b>"Agregar a pantalla de inicio"</b>.</p>
       <p><b>iPhone (Safari):</b> abra el enlace, toque el botón Compartir y elija <b>"Agregar a inicio"</b>.</p>
       <p><b>Computador:</b> en Chrome o Edge, toque el ícono de instalar en la barra de direcciones.</p>
-      <p>Después de instalarla, <b>funciona sin internet</b>. Solo necesita señal para compartir respaldos.</p>
+      <p>Después de instalarla, <b>funciona sin internet</b>. Solo necesita señal para sincronizar con los otros equipos.</p>
     </div>
     <div class="card texto"><h3>🐄 Cómo empezar</h3>
       <p>1. Revise los nombres de las fincas en <b>Más → Fincas y ajustes</b>.</p>
@@ -1312,9 +1531,10 @@ function vAyuda() {
       <p>Use <b>Jornada</b> para registrar lo mismo a muchos animales: vacuna, purga, vitaminas, descorne, palpación, pesaje o marcación.</p>
       <p>Cuando una vaca para, use <b>Registrar parto</b>. La cría se crea sola con su madre y su padre.</p>
     </div>
-    <div class="card texto"><h3>👥 Varios celulares</h3>
-      <p>Cada celular guarda sus propios datos. Para juntarlos: en el celular A haga <b>respaldo y compartir</b> (por WhatsApp); en el celular B use <b>Cargar un respaldo</b>. Los datos se unen sin duplicarse.</p>
-      <p>Lo más sencillo es que una sola persona registre durante la visita.</p>
+    <div class="card texto"><h3>💻 El computador y los celulares</h3>
+      <p>El <b>computador principal</b> es el programa general: ahí se ve todo en grande (tabla de inventario, indicadores), se guardan las fotos y se hace el respaldo automático en una carpeta.</p>
+      <p>Los <b>celulares</b> son el apoyo en la finca: se registra sin señal y, cuando vuelve el internet, los cambios se suben solos y llegan al computador.</p>
+      <p>Cada equipo se conecta una vez en <b>Más → Sincronización y respaldos</b> con una cuenta de Google autorizada. Si dos personas cambian el mismo dato, queda el cambio más reciente.</p>
     </div>
     <div class="card texto"><h3>📋 Cálculos</h3>
       <p>La <b>fecha probable de parto</b> se calcula con 283 días de gestación, desde los meses de la palpación o desde la fecha del servicio.</p>
@@ -1344,15 +1564,38 @@ function registrarSW() {
 }
 
 async function iniciar() {
+  $('#marca').innerHTML = LOGO;
   try {
     await cargar();
   } catch (e) {
-    vista.innerHTML = `<div class="card aviso-error">No se pudo abrir la base de datos del celular: ${h(e.message)}</div>`;
+    vista.innerHTML = `<div class="card aviso-error">No se pudo abrir la base de datos de este equipo: ${h(e.message)}</div>`;
     return;
   }
   render();
   navigator.storage?.persist?.().catch(() => {});
   registrarSW();
+
+  $('#estado-nube').onclick = () => (location.hash = '#/sinc');
+  const enSinc = () => /^#\/(sinc|respaldo)/.test(location.hash);
+  nube.alCambiarEstado(() => {
+    pintarIndicador();
+    if (enSinc() && !dlg.open && claveNube() !== claveSinc) render();
+  });
+  nube.alRecibirDatos(n => {
+    toast(`Llegaron ${n} cambio${n === 1 ? '' : 's'} de otro equipo`);
+    if (dlg.open) dlg.addEventListener('close', render, { once: true });
+    else render();
+    carpeta.programar(5);
+  });
+  alCambiar(() => {
+    nube.contarPendientes();
+    nube.programar();
+    carpeta.programar();
+  });
+  window.matchMedia('(min-width: 1000px)').addEventListener('change', render);
+  await nube.iniciar();
+  pintarIndicador();
+  if (meta('rol') === 'principal') carpeta.respaldarEnCarpeta().catch(() => {});
 }
 
 iniciar();

@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el celular para que abra sin internet.
 // Al publicar cambios, suba el número de VERSION para que los celulares se actualicen.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'ganaderia-' + VERSION;
 const ARCHIVOS = [
   './',
@@ -12,6 +12,11 @@ const ARCHIVOS = [
   './logica.js',
   './fechas.js',
   './ejemplo.js',
+  './nube.js',
+  './nube-config.js',
+  './carpeta.js',
+  './logo.js',
+  './icons/logo.svg',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

@@ -1,7 +1,10 @@
 // Acceso a IndexedDB: la base de datos que vive dentro del celular (no necesita internet).
 const NOMBRE = 'ganaderia-la-argentina';
-const VERSION = 1;
-export const TIENDAS = ['animales', 'eventos', 'pajillas', 'fotos', 'config'];
+const VERSION = 2;
+// cola: cambios hechos en este equipo que faltan por subir a la nube
+// meta: ajustes propios de este equipo (rol, carpeta de respaldos, última sincronización...)
+export const TIENDAS = ['animales', 'eventos', 'pajillas', 'fotos', 'config', 'cola', 'meta'];
+export const DATOS = ['animales', 'eventos', 'pajillas', 'fotos', 'config'];
 
 let conexion = null;
 
@@ -52,6 +55,24 @@ export async function poner(tienda, registros) {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('No se pudo guardar (¿memoria llena?)'));
   });
+}
+
+export async function quitar(tienda, ids) {
+  const lista = Array.isArray(ids) ? ids : [ids];
+  if (!lista.length) return;
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(tienda, 'readwrite');
+    const os = tx.objectStore(tienda);
+    for (const id of lista) os.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function contar(tienda) {
+  const db = await abrir();
+  return pedir(db.transaction(tienda).objectStore(tienda).count());
 }
 
 export async function vaciar(tiendas = TIENDAS) {

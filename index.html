@@ -17,7 +17,9 @@
 <body>
   <header class="barra">
     <button id="atras" class="atras" hidden aria-label="Volver">‹</button>
+    <a href="#/" class="marca" id="marca" aria-label="Inicio"></a>
     <h1 id="titulo">Ganadería</h1>
+    <button id="estado-nube" class="estado-nube" type="button" hidden></button>
   </header>
 
   <main id="vista"><p class="vacio">Cargando…</p></main>
@@ -39,6 +41,22 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg>
       <span>Pendientes</span>
       <b id="badge" class="badge" hidden></b>
+    </a>
+    <a href="#/indicadores" data-ruta="indicadores" class="solo-pc">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span>Indicadores</span>
+    </a>
+    <a href="#/toros" data-ruta="toros" class="solo-pc">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5c0 3 2 4 4 4h8c2 0 4-1 4-4M8 9v6a4 4 0 0 0 8 0V9M10 14h.01M14 14h.01"/></svg>
+      <span>Toros y pajillas</span>
+    </a>
+    <a href="#/sinc" data-ruta="sinc" class="solo-pc">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg>
+      <span>Sincronización</span>
+    </a>
+    <a href="#/ajustes" data-ruta="ajustes" class="solo-pc">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+      <span>Fincas y ajustes</span>
     </a>
     <a href="#/mas" data-ruta="mas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>

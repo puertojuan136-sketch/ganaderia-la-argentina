@@ -1,0 +1,18 @@
+// Configuración de la nube (Firebase) para sincronizar los equipos.
+// Mientras sea null, la app funciona igual pero cada equipo guarda solo sus propios datos.
+//
+// Para activarla, reemplace null por el objeto que da Firebase al registrar la app web
+// (Consola de Firebase → Configuración del proyecto → Tus apps → Configuración del SDK), por ejemplo:
+//
+// export default {
+//   apiKey: '...',
+//   authDomain: 'mi-proyecto.firebaseapp.com',
+//   projectId: 'mi-proyecto',
+//   storageBucket: 'mi-proyecto.firebasestorage.app',
+//   messagingSenderId: '...',
+//   appId: '...',
+// };
+//
+// Estos datos no son secretos: lo que protege la información son las reglas de seguridad
+// (archivo firestore.rules), que solo dejan entrar a los correos autorizados.
+export default null;

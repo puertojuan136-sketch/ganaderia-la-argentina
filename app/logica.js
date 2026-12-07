@@ -91,12 +91,50 @@ export function categoria(a) {
   });
 }
 
+/** Número de vientre (arete amarillo). Solo las hembras lo tienen. */
+export const chapeta = a => (a?.sexo === 'H' && a.chapeta ? String(a.chapeta) : '');
+
+/** Texto corto para identificar al animal: "#1045 · V23 Paloma" (V = número de vientre). */
 export function etiqueta(a) {
   if (!a) return '—';
-  if (a.numero) return `#${a.numero}${a.nombre ? ' ' + a.nombre : ''}`;
+  const v = chapeta(a);
+  const partes = [];
+  if (a.numero) partes.push('#' + a.numero);
+  if (v) partes.push('V' + v);
+  if (partes.length) return partes.join(' · ') + (a.nombre ? ' ' + a.nombre : '');
   if (a.nombre) return a.nombre;
   const m = S.animales.get(a.madreId);
   return `Cría${m?.numero ? ' de #' + m.numero : ''} (sin número)`;
+}
+
+/** ¿El texto buscado coincide con el consecutivo, la chapeta (acepta "v23") o el nombre? */
+export function coincide(a, q) {
+  if (!q) return true;
+  const t = q.toLowerCase().trim();
+  const v = chapeta(a).toLowerCase();
+  return (a.numero || '').toLowerCase().includes(t)
+    || (v && (v.includes(t) || ('v' + v).includes(t.replace(/\s+/g, ''))))
+    || (a.nombre || '').toLowerCase().includes(t);
+}
+
+/** Siguiente número consecutivo histórico (el mayor número usado + 1, contando vendidos y muertos). */
+export function siguienteConsecutivo() {
+  let max = 0;
+  for (const a of S.animales.values()) {
+    const n = Number(String(a.numero || '').replace(/\D/g, ''));
+    if (/^\d+$/.test(String(a.numero || '').trim()) && n > max) max = n;
+  }
+  return String(max + 1);
+}
+
+/** Otro animal que ya usa ese consecutivo (en toda la historia) o esa chapeta (entre las hembras activas). */
+export function numeroRepetido(numero, excluirId) {
+  if (!numero) return null;
+  return lista().find(x => x.id !== excluirId && String(x.numero || '') === String(numero)) || null;
+}
+export function chapetaRepetida(ch, excluirId) {
+  if (!ch) return null;
+  return lista().find(x => x.id !== excluirId && x.sexo === 'H' && String(x.chapeta || '') === String(ch) && activo(x)) || null;
 }
 
 export function refPadre(tipo, id) {
@@ -296,10 +334,16 @@ export function pendientes() {
       .map(x => ({ a: x.a, detalle: textoEdad(x.a) })));
 
     add({
-      id: 'marcar', ico: '🔥', nivel: 'media', titulo: 'Sin número (por marcar)',
-      ayuda: 'Animales que todavía no tienen número o chapeta.',
-      accion: { texto: 'Registrar marcación', tipo: 'marcacion' },
+      id: 'marcar', ico: '🔥', nivel: 'media', titulo: 'Sin número consecutivo (por marcar)',
+      ayuda: 'Animales que todavía no tienen su número consecutivo.',
+      accion: { texto: 'Registrar marcación', tipo: 'marcacion', datos: { campo: 'numero' } },
     }, act.filter(a => !a.numero).map(a => ({ a, detalle: textoEdad(a) })));
+
+    add({
+      id: 'chapeta', ico: '🟡', nivel: 'media', titulo: 'Vientres sin chapeta',
+      ayuda: 'Vacas y novillas de vientre que todavía no tienen su número de vientre (arete amarillo).',
+      accion: { texto: 'Registrar chapetas', tipo: 'marcacion', datos: { campo: 'chapeta' } },
+    }, rep.filter(x => ['Vaca', 'Novilla de vientre'].includes(x.cat) && !chapeta(x.a)).map(x => ({ a: x.a, detalle: x.cat })));
 
     return G;
   });

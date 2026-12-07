@@ -9,6 +9,7 @@ App web instalable (PWA) que funciona **sin internet**.
 ## Qué hace
 
 - **Inventario** por finca (Tocaría, El Cafeto, El Pueblo), con filtros. En el computador se ve como tabla y se ordena por cualquier columna.
+- **Dos números**: todos los animales tienen un **consecutivo histórico** (la app sugiere el siguiente y avisa si se repite). Las hembras de vientre tienen además su **número de vientre** (chapeta, arete amarillo), que aparece como `V23`. Se puede buscar por cualquiera de los dos.
 - **Hoja de vida** de cada animal: fotos, datos, reproducción, genealogía (madre, padre y abuelos), hijos e historial completo.
 - **Padres**: toros padrotes del inventario o **pajillas de IATF**.
 - **Registros**: vacunas, purgas, vitaminas, descorne, marcación, tratamientos, pesajes, servicios (monta o IATF), palpaciones, partos, abortos, destetes, traslados, ventas y muertes.

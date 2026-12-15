@@ -1291,6 +1291,7 @@ function vAjustes() {
       <button type="button" class="btn btn-chico" id="add-finca">+ Agregar finca</button>
       <h3>Alertas</h3>
       <div class="fila2">
+        ${campo('Días de gestación', `<input type="number" name="diasGestacion" min="270" max="300" value="${c.diasGestacion}">`, 'Para calcular la fecha probable de parto. Brahman: 291.')}
         ${campo('Días antes del parto para mover', `<input type="number" name="diasAntesParto" min="1" value="${c.diasAntesParto}">`)}
         ${campo('Edad de destete (meses)', `<input type="number" name="edadDesteteMeses" min="3" max="14" step="0.5" value="${c.edadDesteteMeses}">`)}
         ${campo('Brucelosis desde (meses)', `<input type="number" name="brucelosisMin" min="1" max="12" value="${c.brucelosisMin}">`)}
@@ -1322,7 +1323,7 @@ function vAjustes() {
     const o = leer(form);
     const mat = form.querySelector('[name=maternidad]:checked')?.value;
     fincas.forEach((f, i) => (f.maternidad = String(i) === mat));
-    const nums = ['diasAntesParto', 'edadDesteteMeses', 'brucelosisMin', 'brucelosisMax', 'aftosaMeses', 'diasPalpar', 'diasVaciaAlerta', 'edadServicioMeses'];
+    const nums = ['diasGestacion', 'diasAntesParto', 'edadDesteteMeses', 'brucelosisMin', 'brucelosisMax', 'aftosaMeses', 'diasPalpar', 'diasVaciaAlerta', 'edadServicioMeses'];
     const nuevo = { ...c, nombre: o.nombre, fincas };
     nums.forEach(k => (nuevo[k] = Number(o[k]) || c[k]));
     await guardarConfig(nuevo);
@@ -1614,7 +1615,7 @@ function vAyuda() {
       <p>Cada equipo se conecta una vez en <b>Más → Sincronización y respaldos</b> con una cuenta de Google autorizada. Si dos personas cambian el mismo dato, queda el cambio más reciente.</p>
     </div>
     <div class="card texto"><h3>📋 Cálculos</h3>
-      <p>La <b>fecha probable de parto</b> se calcula con 283 días de gestación, desde los meses de la palpación o desde la fecha del servicio.</p>
+      <p>La <b>fecha probable de parto</b> se calcula con los días de gestación de <b>Fincas y ajustes</b> (${L.gestacion()} días), desde los meses de la palpación o desde la fecha del servicio.</p>
       <p>La <b>categoría</b> (ternera, novilla, vaca…) se calcula sola con la edad, el destete y los partos.</p>
     </div>`;
 }

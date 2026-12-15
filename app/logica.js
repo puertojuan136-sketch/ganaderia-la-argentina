@@ -2,7 +2,8 @@
 import { S } from './datos.js';
 import { hoy, dias, sumarDias, fmt, faltan } from './fechas.js';
 
-export const GESTACION = 283;
+/** Días de gestación usados para la fecha probable de parto (ajustable en Fincas y ajustes). */
+export const gestacion = () => Number(S.config?.diasGestacion) || 291;
 export const CATEGORIAS = ['Vaca', 'Novilla de vientre', 'Novilla de levante', 'Ternera', 'Ternero', 'Macho destetado', 'Toro'];
 const PLURALES = { 'Vaca': 'vacas', 'Novilla de vientre': 'novillas de vientre', 'Novilla de levante': 'novillas de levante', 'Ternera': 'terneras', 'Ternero': 'terneros', 'Macho destetado': 'machos destetados', 'Toro': 'toros' };
 export const cuantos = (n, cat) => `${n} ${n === 1 ? cat.toLowerCase() : PLURALES[cat] || cat.toLowerCase()}`;
@@ -209,11 +210,11 @@ export function repro(a) {
       r.estado = 'Preñada';
       r.diasAbierta = null;
       const servAntes = servicios.filter(s => s.fecha <= ultPalp.fecha).at(-1);
-      if (Number(ultPalp.datos.meses)) r.fpp = sumarDias(ultPalp.fecha, Math.round(GESTACION - Number(ultPalp.datos.meses) * 30.44));
-      else if (servAntes) r.fpp = sumarDias(servAntes.fecha, GESTACION);
+      if (Number(ultPalp.datos.meses)) r.fpp = sumarDias(ultPalp.fecha, Math.round(gestacion() - Number(ultPalp.datos.meses) * 30.44));
+      else if (servAntes) r.fpp = sumarDias(servAntes.fecha, gestacion());
       r.padre = refPadre(ultPalp.datos.padreTipo, ultPalp.datos.padreId)
         || (servAntes ? refPadre(servAntes.datos.padreTipo, servAntes.datos.padreId) : null);
-      if (r.fpp) r.mesesGestacion = Math.max(0, (GESTACION - dias(H, r.fpp)) / 30.44);
+      if (r.fpp) r.mesesGestacion = Math.max(0, (gestacion() - dias(H, r.fpp)) / 30.44);
     } else if (ultServ && (!ultPalp || ultServ.fecha > ultPalp.fecha)) {
       r.estado = 'Servida';
       r.diasServida = dias(ultServ.fecha, H);

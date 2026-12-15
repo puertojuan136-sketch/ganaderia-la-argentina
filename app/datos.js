@@ -20,6 +20,7 @@ export const CONFIG_INICIAL = {
     { id: 'cafeto', nombre: 'El Cafeto', maternidad: false },
     { id: 'pueblo', nombre: 'El Pueblo', maternidad: true },
   ],
+  diasGestacion: 291,     // Brahman: 291 días (ABBA); estudios en Colombia 291-294
   diasAntesParto: 45,     // cuántos días antes del parto pasar la vaca a la finca de maternidad
   edadDesteteMeses: 8,
   brucelosisMin: 3,

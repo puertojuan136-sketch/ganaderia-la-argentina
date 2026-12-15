@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el celular para que abra sin internet.
 // Al publicar cambios, suba el número de VERSION para que los celulares se actualicen.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'ganaderia-' + VERSION;
 const ARCHIVOS = [
   './',

@@ -15,7 +15,34 @@ const esPC = () => window.matchMedia('(min-width: 1000px)').matches;
 const vista = document.getElementById('vista');
 const dlg = document.getElementById('modal');
 const nf = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
-const pesos = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+/** Separadores al estilo colombiano: punto para miles y apóstrofo para millones (4'077.985; 1.234'567.890). */
+function miles(n) {
+  const s = String(Math.round(Math.abs(Number(n) || 0)));
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    out += s[i];
+    const resto = s.length - i - 1;
+    if (resto > 0 && resto % 3 === 0) out += (resto / 3) % 2 === 0 ? "'" : '.';
+  }
+  return (Number(n) < 0 ? '-' : '') + out;
+}
+const pesos = { format: n => '$ ' + miles(n) };
+/** Lee un valor en pesos escrito con separadores ("4'077.985" → 4077985). */
+const dinero = v => { const d = String(v ?? '').replace(/\D/g, ''); return d ? Number(d) : ''; };
+/** Casilla de pesos: se escribe con separadores de miles y millones. */
+const inputDinero = (name, valor) => `<input type="text" name="${name}" inputmode="numeric" autocomplete="off" data-dinero value="${valor === '' || valor == null ? '' : miles(valor)}">`;
+
+// Mientras se escribe en una casilla de pesos, se ponen los separadores solos
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.matches?.('input[data-dinero]')) return;
+  const digitosAntes = el.value.slice(0, el.selectionStart).replace(/\D/g, '').length;
+  const v = dinero(el.value);
+  el.value = v === '' ? '' : miles(v);
+  let pos = 0, cuenta = 0;
+  while (pos < el.value.length && cuenta < digitosAntes) { if (/\d/.test(el.value[pos])) cuenta++; pos++; }
+  el.setSelectionRange(pos, pos);
+});
 
 /* =================== utilidades =================== */
 const $ = (s, el = document) => el.querySelector(s);
@@ -761,8 +788,8 @@ function camposEvento(tipo, a, d = {}, jornada = false) {
     }
     case 'venta':
       return `${campo('Motivo', `<select name="motivo">${['Macho destetado', 'Descarte', 'Venta de hembra', 'Otro'].map(m => opt(m, m, d.motivo || (a?.sexo === 'M' ? 'Macho destetado' : 'Descarte'))).join('')}</select>`)}
-        <div class="fila2">${campo('Peso (kg)', `<input type="number" name="peso" min="0" step="0.1" inputmode="decimal" value="${h(d.peso)}">`)}${campo('Precio por kg', `<input type="number" name="precioKg" min="0" step="1" inputmode="numeric" value="${h(d.precioKg)}">`)}</div>
-        ${campo('Total ($)', `<input type="number" name="total" min="0" step="1" inputmode="numeric" value="${h(d.total)}">`, 'Se calcula solo con peso × precio; puede cambiarlo.')}
+        <div class="fila2">${campo('Peso (kg)', `<input type="number" name="peso" min="0" step="0.1" inputmode="decimal" value="${h(d.peso)}">`)}${campo('Precio por kg ($)', inputDinero('precioKg', d.precioKg))}</div>
+        ${campo('Total ($)', inputDinero('total', d.total), 'Se calcula solo con peso × precio; puede cambiarlo.')}
         ${campo('Comprador', `<input name="comprador" value="${h(d.comprador)}">`)}`;
     case 'muerte':
       return campo('Causa', `<input name="causa" list="dl-causa" value="${h(d.causa)}">${datalist('dl-causa', SUGERENCIAS.muerte)}`);
@@ -793,7 +820,7 @@ function conectarEvento(f, tipo) {
   }
   if (tipo === 'venta') {
     const p = $('[name=peso]', f), k = $('[name=precioKg]', f), t = $('[name=total]', f);
-    const calc = () => { if (p.value && k.value) t.value = Math.round(Number(p.value) * Number(k.value)); };
+    const calc = () => { if (p.value && dinero(k.value)) t.value = miles(Number(p.value) * dinero(k.value)); };
     p.oninput = calc; k.oninput = calc;
   }
 }
@@ -810,7 +837,7 @@ function leerDatos(tipo, o, a) {
       return { resultado: o.resultado, meses: pren ? num(o.meses) : '', ...(pren ? partirRef(o.padre) : {}), veterinario: o.veterinario };
     }
     case 'traslado': return { deFinca: L.fincaDe(a), aFinca: o.aFinca };
-    case 'venta': return { motivo: o.motivo, peso: num(o.peso), precioKg: num(o.precioKg), total: num(o.total) || (Number(o.peso) * Number(o.precioKg)) || '', comprador: o.comprador };
+    case 'venta': return { motivo: o.motivo, peso: num(o.peso), precioKg: dinero(o.precioKg), total: dinero(o.total) || Math.round(Number(o.peso) * (dinero(o.precioKg) || 0)) || '', comprador: o.comprador };
     case 'muerte': return { causa: o.causa };
     default: return {};
   }
